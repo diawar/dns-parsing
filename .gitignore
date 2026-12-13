@@ -1,0 +1,11 @@
+/outputs/
+/work/*
+!/work/auto/
+/work/auto/*/
+node_modules/
+.env
+.env.*
+*.jsonl
+*.csv
+*.zip
+*.log
