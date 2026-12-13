@@ -1,0 +1,71 @@
+let hub=await cua.createBrowserTab('iab','http://127.0.0.1:8791/',{visible:false})
+// NEXT
+let tabsDNS=[await cua.createBrowserTab('iab','about:blank',{visible:false}),await cua.createBrowserTab('iab','about:blank',{visible:false})]
+const readDNS=async()=>JSON.parse(await hub.playwright.locator('pre').innerText({timeoutMs:6000}))
+const sendDNS=async batch=>{
+ await hub.playwright.getByRole('textbox').fill(JSON.stringify(batch),{timeoutMs:30000})
+ await hub.playwright.getByRole('button').click({timeoutMs:20000})
+ await hub.getAXState({emit:false})
+ return readDNS()
+}
+const oneDNS=async(t,url)=>{
+ if(url!=='/catalog/'&&!/^\/catalog\/(?:recipe\/)?[a-f0-9]{16}\/[a-z0-9_-]+\/$/.test(url))throw Error('Invalid category')
+ await t.goto('https://www.dns-shop.kz'+url+(url==='/catalog/'?'?city=almaty':''))
+ const title=await t.title()
+ if(/Just a moment|Один момент|Captcha/i.test(title))throw Error('Cloudflare')
+ const cityField=t.playwright.locator('.header-top-menu__city-selector').first()
+ await cityField.waitFor({state:'visible',timeoutMs:12000})
+ let city=(await cityField.innerText()).trim()
+ if(!city){await t.getAXState({emit:false});city=(await cityField.innerText()).trim()}
+ if(city!=='Алматы')throw Error('Город '+city)
+ const info=await t.playwright.evaluate(()=>({
+ path:location.pathname,cards:document.querySelectorAll('.catalog-product').length,
+ n:Number(document.body.innerText.match(/(?:^|\n)([\d  ]+) товар(?:а|ов)?(?:\n|$)/)?.[1]?.replace(/\D/g,'')),
+ links:[...new Set([...document.querySelectorAll('a[href*="/catalog/"]')].filter(a=>a.origin===location.origin&&(a.closest('.subcategory,.subcategories,[class*="subcategory__"]')||a.className.includes('subcategory'))&&/^\/catalog\/(?:recipe\/)?[a-f0-9]{16}\/[a-z0-9_-]+\/$/.test(a.pathname)).map(a=>a.pathname))]
+ }))
+ if(info.path!==url)throw Error('Redirect')
+ if(!info.cards){
+ const normal=info.links.filter(x=>!x.includes('/recipe/'))
+ if(!info.links.length)throw Error('Пустой раздел')
+ return {city,url,links:normal.length?normal:info.links}
+ }
+ const n=info.n
+ if(!n)throw Error('Нет счётчика')
+ const prices=t.playwright.locator('.catalog-product .product-buy__price')
+ let progress=0
+ for(let j=0;j<5;j++){
+ if(n>info.cards)await t.playwright.locator('body').press('End',{timeoutMs:20000})
+ await prices.nth(n-1).waitFor({state:'attached',timeoutMs:Math.min(50000,2000+n*23)}).catch(()=>{})
+ const count=await prices.count()
+ if(count===n)break
+ if(count>progress)j=-1
+ progress=count
+ }
+ let rows=[]
+ for(let i=0;i<n;i+=500)rows.push(...await t.playwright.evaluate(i=>[...document.querySelectorAll('.catalog-product')].slice(i,i+500).map(c=>{
+ const a=c.querySelector('a.catalog-product__name')
+ return [a?.pathname.match(/\/([a-f0-9]{16})\//)?.[1],a?.innerText,c.querySelector('.product-buy__price')?.innerText.match(/^([\d\s]+)₸/)?.[1].replace(/\D/g,'')]
+ }),i))
+ if(rows.length!==n||new Set(rows.map(r=>r[0])).size!==n||rows.some(r=>!r[0]||!r[1]||!Number(r[2]))||(await cityField.innerText()).trim()!==city)throw Error('Неполный раздел '+n)
+ return {city,url,rows,n}
+}
+const cycleDNS=async(ms=50000)=>{
+ const end=Date.now()+ms
+ let state=await readDNS(),errors=0
+ while(state.queue.length&&Date.now()<end&&errors<2){
+ const todo=state.queue.slice(0,24),batch=[]
+ await Promise.all(tabsDNS.map(async t=>{
+ while(todo.length&&Date.now()<end&&errors<2){
+ const url=todo.shift()
+ try{batch.push(await oneDNS(t,url))}catch(e){
+ nodeRepl.write([url,String(e).slice(0,85)])
+ if(/Cloudflare|Город/.test(String(e)))errors=3
+ else{errors++;batch.push({url,error:true})}
+ break}
+ }
+ }))
+ if(batch.length)state=await sendDNS(batch)
+ }
+ nodeRepl.write([state.key,state.done,state.remaining,state.unresolved,state.queue.length])
+}
+await cycleDNS(45000)
