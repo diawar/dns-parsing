@@ -1,0 +1,7 @@
+node_modules/
+profile/
+dns-profile/
+diag-profile/
+runs/
+outputs/
+*.log

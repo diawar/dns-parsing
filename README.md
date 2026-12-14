@@ -2,7 +2,20 @@
 
 Сбор обычных розничных цен в тенге из [каталога DNS](https://www.dns-shop.kz/catalog/). Уценка, рассрочка и зачёркнутые цены исключены. Товары сопоставляются по идентификатору DNS.
 
-## Как запустить
+## Автономный парсер для Windows
+
+[Установка, запуск и проверка выгрузки](standalone/README.md). Приложение работает через Electron без Codex. В папке `standalone` с установленным Node.js 24 выполните в PowerShell
+
+```powershell
+npm.cmd ci
+node node_modules/electron/install.js
+npm.cmd test
+npm.cmd start
+```
+
+Для ежедневного сбора в 06:00 и 18:00 по системному времени запустите `.\schedule.ps1` из той же папки. Результаты сохраняются в `standalone/outputs`.
+
+## Запуск через Codex Desktop
 
 Нужны Windows, Node.js 22 или новее, Windows PowerShell и Codex Desktop с доступом к встроенному браузеру и Computer Use. Сторонние пакеты npm не требуются.
 
